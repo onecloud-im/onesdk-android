@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘의 구름 — 테마 아이콘도 같은 그림을 쓴다 (apps/web/scripts/brand-logo.mjs 가 만든다) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="640"
+    android:viewportHeight="640">
+    <group android:translateX="127.5" android:translateY="134">
+        <path android:fillColor="#FFFFFF" android:pathData="M102 299a72 72 0 1 1 9-143.4a83 83 0 0 1 164 17.6a63 63 0 1 1 17 125.8h-55a18 18 0 0 1-18-18v-38a14.5 14.5 0 0 0-29 0v38a18 18 0 0 1-18 18Z" />
+    </group>
+</vector>

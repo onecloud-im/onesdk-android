@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 로고 타일 색 (apps/web/scripts/brand-logo.mjs 의 BLUE) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#1B74F2" />
+</shape>

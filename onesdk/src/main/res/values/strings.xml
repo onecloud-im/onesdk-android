@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 기본 알림 채널 이름(설정 > 앱 > 알림 에 보임). 앱에서 같은 이름의 문자열로 덮어쓸 수 있다 -->
+    <string name="onesdk_default_channel_name">Notifications</string>
+    <string name="onesdk_close">Close</string>
+</resources>

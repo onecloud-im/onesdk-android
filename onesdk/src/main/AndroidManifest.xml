@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 네트워크가 돌아오면 채팅을 바로 다시 붙인다 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 13+ 알림 권한 — OneSDK.requestPushPermission() 이 요청한다 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!--
+            FCM 수신 서비스. 우선순위 -100 이라 앱이 자체 FirebaseMessagingService(기본 0)를 두면 앱 것이 이긴다.
+            그때는 앱 서비스에서 OneSDK.handleRemoteMessage() · OneSDK.setPushToken() 을 부르면 된다.
+        -->
+        <service
+            android:name="im.onecloud.onesdk.OneSDKMessagingService"
+            android:exported="false">
+            <intent-filter android:priority="-100">
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- 알림 클릭 트램펄린: 열림 보고 후 주소 · 딥링크 · 앱을 연다 -->
+        <activity
+            android:name="im.onecloud.onesdk.internal.android.OneSDKNotificationActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Android 13+ 알림 권한 요청용 투명 화면 -->
+        <activity
+            android:name="im.onecloud.onesdk.internal.android.OneSDKPermissionActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

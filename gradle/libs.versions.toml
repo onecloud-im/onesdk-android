@@ -1,0 +1,41 @@
+[versions]
+# AGP · Kotlin 은 apps/android 와 같게 맞춘다
+agp = "8.13.0"
+kotlin = "2.2.21"
+coreKtx = "1.16.0"
+lifecycle = "2.9.2"
+# 25.x 부터 minSdk 23 이라 minSdk 21 을 지키려고 24.x 를 쓴다(앱이 더 높은 버전을 쓰면 Gradle 이 올려 맞춘다)
+firebaseMessaging = "24.1.2"
+# 채팅의 WebSocket — Android 에는 들어 있지 않다. 4.x 는 minSdk 21 과 Kotlin 1.9 앱에서도 된다
+okhttp = "4.12.0"
+# 화면 키트. apps/android 와 같게 맞춘다. minSdk 는 모두 21
+composeBom = "2025.08.00"
+activityCompose = "1.11.0"
+# 샘플 앱에서 사진을 그린다
+coil = "3.3.0"
+# 샘플 앱에서 라이브 영상을 튼다
+media3 = "1.8.0"
+junit = "4.13.2"
+orgJson = "20240303"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-lifecycle-process = { group = "androidx.lifecycle", name = "lifecycle-process", version.ref = "lifecycle" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
