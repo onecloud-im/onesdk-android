@@ -2,7 +2,7 @@
 <resources>
     <!-- packages/chat-js/src/ui/i18n.ts 와 같은 말 -->
     <string name="onesdk_chat_channels">Channels</string>
-    <string name="onesdk_chat_search_channels">Find a channel</string>
+    <string name="onesdk_chat_search_channels">Find chats and messages</string>
     <string name="onesdk_chat_no_channels">No conversations yet</string>
     <string name="onesdk_chat_loading">Loading</string>
     <string name="onesdk_chat_more">Load more</string>
@@ -92,6 +92,37 @@
     <string name="onesdk_chat_n_reply">%1$s replied to your comment</string>
     <string name="onesdk_chat_n_mention">%1$s mentioned you</string>
     <string name="onesdk_chat_n_repost">%1$s reposted your post</string>
+    <string name="onesdk_chat_voice">Voice message</string>
+    <string name="onesdk_chat_record">Record a voice message</string>
+    <string name="onesdk_chat_recording">Recording</string>
+    <string name="onesdk_chat_new_poll">Create a poll</string>
+    <string name="onesdk_chat_question">Question</string>
+    <string name="onesdk_chat_option">Option %1$d</string>
+    <string name="onesdk_chat_add_option">Add an option</string>
+    <string name="onesdk_chat_remove_option">Remove option %1$d</string>
+    <string name="onesdk_chat_multiple">Allow more than one choice</string>
+    <string name="onesdk_chat_voters">Voters: %1$d</string>
+    <string name="onesdk_chat_multiple_on">Choose one or more</string>
+    <string name="onesdk_chat_poll_ended">Poll ended</string>
+    <string name="onesdk_chat_end_poll">End poll</string>
+    <string name="onesdk_chat_end_poll_ask">End this poll? It cannot be opened again</string>
+    <string name="onesdk_chat_votes">%1$s, votes: %2$d</string>
+    <string name="onesdk_chat_find_chat">Find a chat</string>
+    <string name="onesdk_chat_chat_menu">Chat menu</string>
+    <string name="onesdk_chat_star">Pin to top</string>
+    <string name="onesdk_chat_unstar">Unpin from top</string>
+    <string name="onesdk_chat_archive">Archive</string>
+    <string name="onesdk_chat_unarchive">Unarchive</string>
+    <string name="onesdk_chat_archived">Archived chats</string>
+    <string name="onesdk_chat_mute_chat">Mute</string>
+    <string name="onesdk_chat_unmute_chat">Unmute</string>
+    <string name="onesdk_chat_forward">Forward</string>
+    <string name="onesdk_chat_forward_to">Forward to which chat?</string>
+    <string name="onesdk_chat_forwarded">Forwarded</string>
+    <string name="onesdk_chat_forward_done">Forwarded to %1$s</string>
+    <string name="onesdk_chat_messages">Messages</string>
+    <string name="onesdk_chat_no_results">No results</string>
+    <string name="onesdk_chat_not_loaded">This message is old, so only it is shown</string>
 
     <!-- 앱에만 있는 말 -->
     <string name="onesdk_chat_unread">%1$d unread messages</string>
@@ -111,4 +142,13 @@
     <string name="onesdk_chat_kick_ask">Remove %1$s from this channel?</string>
     <string name="onesdk_chat_leave">Leave</string>
     <string name="onesdk_chat_leave_ask">Leave this conversation?</string>
+    <string name="onesdk_chat_bad_extension">%1$s files cannot be sent</string>
+    <string name="onesdk_chat_bad_type">This type of file cannot be sent</string>
+    <string name="onesdk_chat_uploading">Uploading %1$d%%</string>
+    <string name="onesdk_chat_play">Play</string>
+    <string name="onesdk_chat_pause">Pause</string>
+    <string name="onesdk_chat_position">Playback position</string>
+    <string name="onesdk_chat_unplayable">This video cannot be played here</string>
+    <string name="onesdk_chat_no_mic">Cannot use the microphone. Check the microphone permission in the app settings</string>
+    <string name="onesdk_chat_voice_failed">Could not play the voice message</string>
 </resources>

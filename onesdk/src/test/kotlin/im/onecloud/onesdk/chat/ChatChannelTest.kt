@@ -74,6 +74,29 @@ class ChatChannelTest {
     }
 
     @Test
+    fun sendsNextMessageOnlyAfterServerTookTheFormer() {
+        val (_, c) = p.opened()
+        fun texts() = p.at("POST /rooms/c1/messages").map { it.body?.get("text") }
+        p.routes["POST /rooms/c1/messages"] = { mapOf("message" to null, "queued" to true) }
+        p.hold = true
+        listOf("하나", "둘", "셋").forEach { c.send(it) }
+        assertEquals(listOf("하나", "둘", "셋"), c.messages.map { it.text })
+        // release() 는 그때까지 나간 요청에만 답한다
+        p.release(holding = true)
+        assertEquals(listOf<Any?>("하나"), texts())
+        p.routes["POST /rooms/c1/messages"] = { p.refuse(403, "CHAT_BLOCKED") }
+        p.release(holding = true)
+        assertEquals(listOf<Any?>("하나", "둘"), texts())
+        p.routes["POST /rooms/c1/messages"] = { mapOf("message" to msg(2, "셋", "kim")) }
+        p.release()
+        assertEquals(listOf<Any?>("하나", "둘", "셋"), texts())
+        p.routes["POST /rooms/c1/messages"] = { mapOf("message" to msg(1, "하나", "kim")) }
+        p.advance(2_000)
+        assertEquals(listOf(1L, 2L, 0L), c.messages.map { it.seq })
+        assertEquals(ChatSendState.FAILED, c.messages.last().local?.state)
+    }
+
+    @Test
     fun sendRenewsChannelTokenOnUnauthorized() {
         val (_, c) = p.opened()
         p.routes["POST /rooms/c1/messages"] = { if (it.token == "ch-c1-1") p.refuse(401) else mapOf("message" to msg(1)) }
@@ -227,5 +250,77 @@ class ChatChannelTest {
         val got = Got<List<ChatTranslation>>()
         c.translate(listOf(3L), "en", got)
         assertEquals(listOf(ChatTranslation(3, "Hello", "ko")), got.value)
+    }
+
+    // ───────── 투표 · 전달 · 음성 · 링크 ─────────
+
+    private fun poll(a: Int, b: Int, closed: Boolean = false) = mapOf(
+        "question" to "어디로 갈까요?", "options" to listOf(mapOf("text" to "바다", "votes" to a), mapOf("text" to "산", "votes" to b)), "voters" to a + b, "closed" to closed,
+    )
+
+    @Test
+    fun pollIsSentAndRetriedWithSameBody() {
+        val (_, c) = p.opened()
+        p.routes["POST /rooms/c1/messages"] = { p.refuse(503) }
+        c.send("", ChatSendOptions(poll = ChatPollInput("어디로 갈까요?", listOf("바다", "산"), multiple = true)))
+        assertEquals("어디로 갈까요?", c.messages.single().text)
+        assertEquals(listOf(0, 0), c.messages.single().poll?.options?.map { it.votes })
+        p.routes["POST /rooms/c1/messages"] = { mapOf("message" to msg(1, user = "kim") + ("poll" to poll(0, 0))) }
+        c.retry(c.messages.single())
+        val sent = p.at("POST /rooms/c1/messages").map { it.body }
+        assertEquals(mapOf("question" to "어디로 갈까요?", "options" to listOf("바다", "산"), "multiple" to true), sent.first()?.get("poll"))
+        assertEquals(sent.first(), sent.last())
+        assertEquals(1L, c.messages.single().seq)
+    }
+
+    @Test
+    fun voteStaysAcrossLiveUpdatesAndCanBeCancelled() {
+        p.routes["GET /channels/c1/messages"] = { mapOf("items" to listOf(msg(1) + ("poll" to poll(1, 0))), "mine" to emptyMap<String, Any>(), "votes" to mapOf("1" to listOf(0))) }
+        val (_, c) = p.opened(listOf(msg(1) + ("poll" to poll(1, 0))))
+        // 실시간 글에는 내 투표가 없어 한 번 더 받는다
+        assertEquals(listOf(0), c.messages.single().voted)
+        p.last("c1").event("updated", mapOf("messages" to listOf(msg(1) + ("poll" to poll(1, 1)))))
+        assertEquals(listOf(0), c.messages.single().voted)
+        assertEquals(2, c.messages.single().poll?.voters)
+        p.routes["PUT /channels/c1/messages/1/votes"] = { mapOf("poll" to poll(0, 1), "voted" to it.body?.get("options")) }
+        val got = Got<ChatPoll>()
+        c.vote(1, emptyList(), got)
+        assertEquals(1, got.value?.voters)
+        assertEquals(emptyList<Int>(), c.messages.single().voted)
+        c.vote(1, listOf(1))
+        assertEquals(listOf(1), c.messages.single().voted)
+        p.routes["POST /channels/c1/messages/1/poll/close"] = { mapOf("message" to msg(1) + ("poll" to poll(0, 1, closed = true))) }
+        c.closePoll(1)
+        assertTrue(c.messages.single().poll!!.closed)
+        assertEquals(listOf(1), c.messages.single().voted)
+        p.routes["PUT /channels/c1/messages/1/votes"] = { p.refuse(409, "POLL_CLOSED") }
+        c.vote(1, listOf(0), got)
+        assertEquals("POLL_CLOSED", got.error?.code)
+        assertEquals(listOf(1), c.messages.single().voted)
+    }
+
+    @Test
+    fun forwardsToAnotherChannel() {
+        val (_, c) = p.opened(listOf(msg(1)))
+        p.routes["POST /channels/c2/forwards"] = { mapOf("messages" to listOf(msg(5) + ("forwarded" to true)), "skipped" to 1) }
+        val got = Got<ChatForwardResult>()
+        c.forward(listOf(1, 2), "c2", got)
+        assertEquals(mapOf("channelId" to "c1", "seqs" to listOf(1, 2)), p.at("POST /channels/c2/forwards").single().body)
+        assertTrue(got.value!!.messages.single().forwarded)
+        assertEquals(1, got.value?.skipped)
+        // 다른 채널의 글이므로 여기에는 넣지 않는다
+        assertEquals(listOf(1L), c.messages.map { it.seq })
+    }
+
+    @Test
+    fun readsVoiceAndPreviewAndSendsVoiceBack() {
+        val voice = mapOf("key" to "k", "name" to "음성 메시지.m4a", "type" to "audio/mp4", "size" to 9, "durationMs" to 1_500, "waveform" to listOf(0, 100))
+        val (_, c) = p.opened(listOf(msg(1) + mapOf("files" to listOf(voice), "preview" to mapOf("url" to "https://example.com", "title" to "예시", "site" to "example"))))
+        val m = c.messages.single()
+        assertEquals(ChatLinkPreview("https://example.com", "예시", site = "example"), m.preview)
+        assertEquals(1_500L, m.files.single().durationMs)
+        assertEquals(listOf(0, 100), m.files.single().waveform)
+        c.send("", ChatSendOptions(files = m.files))
+        assertEquals(listOf(voice), p.at("POST /rooms/c1/messages").single().body?.get("files"))
     }
 }

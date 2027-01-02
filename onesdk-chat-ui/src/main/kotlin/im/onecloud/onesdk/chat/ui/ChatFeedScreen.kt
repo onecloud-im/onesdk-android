@@ -257,7 +257,7 @@ private fun Posts(
     LazyColumn(Modifier.fillMaxSize(), scroll) {
         if (draft != null) {
             item("write") {
-                val attach = filePicker(client.me, draft) { f, done -> client.feeds.upload(f, null, done) }
+                val attach = filePicker(client.me, draft, upload = client.feeds::upload)
                 Write(draft, stringResource(R.string.onesdk_chat_write_post), stringResource(R.string.onesdk_chat_post), client.me?.feeds?.postMax ?: 0, Modifier.padding(scale.space4), attach) { d, done ->
                     client.feeds.post(ChatCreatePost(d.text.trim(), feeds = listOfNotNull(list.feedId), files = d.ready, clientId = d.id)) { _, e ->
                         host.check(e)

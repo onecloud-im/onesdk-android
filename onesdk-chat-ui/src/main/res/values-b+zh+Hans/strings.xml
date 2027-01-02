@@ -2,7 +2,7 @@
 <resources>
     <!-- packages/chat-js/src/ui/i18n.ts 와 같은 말 -->
     <string name="onesdk_chat_channels">频道</string>
-    <string name="onesdk_chat_search_channels">查找频道</string>
+    <string name="onesdk_chat_search_channels">查找对话和消息</string>
     <string name="onesdk_chat_no_channels">还没有对话</string>
     <string name="onesdk_chat_loading">正在加载</string>
     <string name="onesdk_chat_more">加载更多</string>
@@ -92,6 +92,37 @@
     <string name="onesdk_chat_n_reply">%1$s回复了你的评论</string>
     <string name="onesdk_chat_n_mention">%1$s提到了你</string>
     <string name="onesdk_chat_n_repost">%1$s转发了你的帖子</string>
+    <string name="onesdk_chat_voice">语音消息</string>
+    <string name="onesdk_chat_record">录制语音消息</string>
+    <string name="onesdk_chat_recording">正在录音</string>
+    <string name="onesdk_chat_new_poll">创建投票</string>
+    <string name="onesdk_chat_question">问题</string>
+    <string name="onesdk_chat_option">选项 %1$d</string>
+    <string name="onesdk_chat_add_option">添加选项</string>
+    <string name="onesdk_chat_remove_option">删除选项 %1$d</string>
+    <string name="onesdk_chat_multiple">允许多选</string>
+    <string name="onesdk_chat_voters">%1$d 人参与</string>
+    <string name="onesdk_chat_multiple_on">可多选</string>
+    <string name="onesdk_chat_poll_ended">投票已结束</string>
+    <string name="onesdk_chat_end_poll">结束投票</string>
+    <string name="onesdk_chat_end_poll_ask">要结束投票吗？结束后无法重新开启</string>
+    <string name="onesdk_chat_votes">%1$s，%2$d 票</string>
+    <string name="onesdk_chat_find_chat">查找对话</string>
+    <string name="onesdk_chat_chat_menu">对话菜单</string>
+    <string name="onesdk_chat_star">置顶</string>
+    <string name="onesdk_chat_unstar">取消置顶</string>
+    <string name="onesdk_chat_archive">归档</string>
+    <string name="onesdk_chat_unarchive">取消归档</string>
+    <string name="onesdk_chat_archived">已归档的对话</string>
+    <string name="onesdk_chat_mute_chat">关闭通知</string>
+    <string name="onesdk_chat_unmute_chat">开启通知</string>
+    <string name="onesdk_chat_forward">转发</string>
+    <string name="onesdk_chat_forward_to">转发到哪个对话？</string>
+    <string name="onesdk_chat_forwarded">转发的消息</string>
+    <string name="onesdk_chat_forward_done">已转发到%1$s</string>
+    <string name="onesdk_chat_messages">消息</string>
+    <string name="onesdk_chat_no_results">没有找到结果</string>
+    <string name="onesdk_chat_not_loaded">这条消息较早,仅显示这一条</string>
 
     <!-- 앱에만 있는 말 -->
     <string name="onesdk_chat_unread">%1$d 条未读消息</string>
@@ -111,4 +142,13 @@
     <string name="onesdk_chat_kick_ask">要将%1$s移出此频道吗?</string>
     <string name="onesdk_chat_leave">退出</string>
     <string name="onesdk_chat_leave_ask">要退出此对话吗?</string>
+    <string name="onesdk_chat_bad_extension">无法发送 %1$s 文件</string>
+    <string name="onesdk_chat_bad_type">无法发送此类型的文件</string>
+    <string name="onesdk_chat_uploading">正在上传 %1$d%%</string>
+    <string name="onesdk_chat_play">播放</string>
+    <string name="onesdk_chat_pause">暂停</string>
+    <string name="onesdk_chat_position">播放位置</string>
+    <string name="onesdk_chat_unplayable">无法在此播放该视频</string>
+    <string name="onesdk_chat_no_mic">无法使用麦克风,请在应用设置中检查麦克风权限</string>
+    <string name="onesdk_chat_voice_failed">无法播放语音消息</string>
 </resources>

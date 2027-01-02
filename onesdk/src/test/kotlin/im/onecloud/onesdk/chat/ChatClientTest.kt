@@ -207,6 +207,9 @@ class ChatClientTest {
         assertEquals(true, client.channels[0].info.my?.mentioned)
         // 내가 쓴 글은 읽은 것이다
         say("a", 6, "kim")
+        say("a", 6, "lee")
+        say("a", 4, "lee")
+        assertEquals("kim", client.channels[0].info.lastMessage?.userId)
         assertEquals(6L, client.channels[0].info.my?.readSeq)
         assertEquals(ChatUnread(1, 0), client.unread)
         assertEquals(listOf(true), notified)
@@ -270,5 +273,65 @@ class ChatClientTest {
         val found = Got<ChatChannel>()
         client.channelByKey("k", found)
         assertEquals("open1", found.value?.id)
+    }
+
+    // ───────── 고정 · 보관 · 찾기 ─────────
+
+    @Test
+    fun starredFirstAndArchivedHidden() {
+        val c = p.connected(channel("c1"), channel("c2"), channel("c3", my = my(0, 0) + ("starred" to true)))
+        assertEquals(listOf("c3", "c1", "c2"), c.channels.map { it.id })
+        val second = c.channels[2]
+        second.star()
+        p.advance(0)
+        assertEquals(mapOf("starred" to true), p.at("PATCH /channels/c2/members/kim").single().body)
+        assertEquals("c1", c.channels.last().id)
+        second.archive()
+        second.mute(true)
+        p.advance(0)
+        assertEquals(listOf("c3", "c1"), c.channels.map { it.id })
+        assertEquals(listOf(true, true, true), second.info.my!!.let { listOf(it.starred, it.archived, it.muted) })
+        // 거절되면 그대로다
+        p.routes["PATCH /channels/c1/members/kim"] = { p.refuse(403) }
+        val got = Got<Unit>()
+        c.channels.last().archive(true, got)
+        p.advance(0)
+        assertEquals(403, got.error?.status)
+        assertEquals(2, c.channels.size)
+    }
+
+    @Test
+    fun followsListChangesFromAnotherDevice() {
+        val c = p.connected(channel("c1"), channel("c2"))
+        val first = c.channels.first()
+        p.routes["GET /channels/c1"] = { channel("c1", my = my(0, 0) + ("archived" to true)) }
+        p.last("inbox1").event("inbox", mapOf("channelId" to "c1", "reason" to "my"))
+        p.advance(0)
+        assertEquals(listOf("c2"), c.channels.map { it.id })
+        p.routes["GET /channels/c1"] = { channel("c1", my = my(0, 0) + ("starred" to true)) }
+        p.last("inbox1").event("inbox", mapOf("channelId" to "c1", "reason" to "my"))
+        p.advance(0)
+        assertEquals(listOf("c1", "c2"), c.channels.map { it.id })
+        assertSame(first, c.channels.first())
+    }
+
+    @Test
+    fun loadsArchivedAndSearchesEverywhere() {
+        val c = p.connected(channel("c1"))
+        p.routes["GET /channels?archived=true&limit=50"] = { mapOf("items" to listOf(channel("c9", my = my(0, 0) + ("archived" to true))), "nextCursor" to "n") }
+        val archived = Got<ChatPage<ChatChannel>>()
+        c.archivedChannels(callback = archived)
+        p.advance(0)
+        assertEquals("c9", archived.value?.items?.single()?.id)
+        assertEquals("n", archived.value?.nextCursor)
+        assertEquals(listOf("c1"), c.channels.map { it.id })
+        p.routes["GET /me/search"] = { mapOf("items" to listOf(mapOf("channel" to channel("c1"), "messages" to listOf(msg(3)), "hasMore" to true)), "nextCursor" to null, "partial" to true) }
+        val found = Got<ChatSearchResult>()
+        c.search("제주", callback = found)
+        val hit = found.value!!.items.single()
+        assertSame(c.channels.single(), hit.channel)
+        assertEquals(listOf(3L), hit.messages.map { it.seq })
+        assertTrue(hit.hasMore && found.value!!.partial)
+        assertNull(found.value?.nextCursor)
     }
 }

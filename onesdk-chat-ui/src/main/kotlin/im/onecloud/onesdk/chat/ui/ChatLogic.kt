@@ -77,7 +77,7 @@ internal fun threadMessages(root: Long, loaded: List<ChatMessage>, live: List<Ch
     return saved.values.sortedBy { it.seq } + now.filter { it.local != null }
 }
 
-internal enum class MessageAction { REPLY, THREAD, TRANSLATE, COPY, EDIT, PIN, REPORT, REMOVE, RETRY, DISCARD }
+internal enum class MessageAction { REPLY, THREAD, TRANSLATE, FORWARD, COPY, END_POLL, EDIT, PIN, REPORT, REMOVE, RETRY, DISCARD }
 
 /** 이 글에 할 수 있는 일. 권한이 없는 것은 넣지 않는다 */
 internal fun messageActions(m: ChatMessage, me: String, can: (ChatPermission) -> Boolean, translate: Boolean, thread: Boolean = false): List<MessageAction> {
@@ -87,8 +87,10 @@ internal fun messageActions(m: ChatMessage, me: String, can: (ChatPermission) ->
     return listOf(
         MessageAction.REPLY to (!thread && can(ChatPermission.MESSAGE_SEND)),
         MessageAction.TRANSLATE to (translate && !mine && m.text.isNotEmpty() && can(ChatPermission.MESSAGE_TRANSLATE)),
+        MessageAction.FORWARD to (m.kind == "text"),
         MessageAction.COPY to m.text.isNotEmpty(),
-        MessageAction.EDIT to (mine && can(ChatPermission.MESSAGE_EDIT)),
+        MessageAction.END_POLL to (m.poll != null && !pollEnded(m.poll!!) && (mine || can(ChatPermission.MESSAGE_MODERATE))),
+        MessageAction.EDIT to (mine && m.poll == null && can(ChatPermission.MESSAGE_EDIT)),
         MessageAction.PIN to can(ChatPermission.MESSAGE_PIN),
         MessageAction.REPORT to !mine,
         MessageAction.REMOVE to ((mine && can(ChatPermission.MESSAGE_DELETE)) || can(ChatPermission.MESSAGE_MODERATE)),
@@ -127,7 +129,17 @@ internal fun blockedNote(banned: Boolean, frozen: Boolean, can: (ChatPermission)
 // ───────── 입력창 ─────────
 
 /** file 은 다 올라가면 생긴다 */
-internal data class DraftFile(val id: String, val name: String, val file: ChatFile? = null)
+internal data class DraftFile(
+    val id: String,
+    val name: String,
+    val file: ChatFile? = null,
+    val type: String? = null,
+    val size: Long = 0,
+    /** 미리 보기를 그릴 기기 안의 주소 */
+    val source: String? = null,
+    /** 올린 만큼 (0 에서 100) */
+    val percent: Int = 0,
+)
 
 /** 쓰고 있는 글. 메시지 · 글 · 댓글이 함께 쓴다 */
 internal data class Draft(
@@ -151,7 +163,16 @@ internal data class Draft(
 
     private fun restored(): Draft = if (editing != null) copy(editing = null, text = kept, kept = "") else this
 
-    fun addFile(id: String, name: String): Draft = copy(files = files + DraftFile(id, name))
+    fun addFile(id: String, name: String, type: String? = null, size: Long = 0, source: String? = null): Draft =
+        copy(files = files + DraftFile(id, name, type = type, size = size, source = source))
+
+    fun hasFile(id: String): Boolean = files.any { it.id == id }
+
+    /** 보이는 숫자가 그대로면 화면을 다시 그리지 않게 자신을 돌려준다 */
+    fun progress(id: String, ratio: Double): Draft {
+        val percent = (ratio * 100).toInt().coerceIn(0, 100)
+        return if (files.none { it.id == id && it.percent != percent }) this else copy(files = files.map { if (it.id == id) it.copy(percent = percent) else it })
+    }
 
     fun uploaded(id: String, file: ChatFile): Draft = copy(files = files.map { if (it.id == id) it.copy(file = file) else it })
 

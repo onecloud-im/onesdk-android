@@ -2,7 +2,7 @@
 <resources>
     <!-- packages/chat-js/src/ui/i18n.ts 와 같은 말 -->
     <string name="onesdk_chat_channels">チャンネル</string>
-    <string name="onesdk_chat_search_channels">チャンネルを検索</string>
+    <string name="onesdk_chat_search_channels">会話とメッセージを検索</string>
     <string name="onesdk_chat_no_channels">まだ会話がありません</string>
     <string name="onesdk_chat_loading">読み込み中</string>
     <string name="onesdk_chat_more">もっと見る</string>
@@ -92,6 +92,37 @@
     <string name="onesdk_chat_n_reply">%1$sコメントに返信しました</string>
     <string name="onesdk_chat_n_mention">%1$sあなたをメンションしました</string>
     <string name="onesdk_chat_n_repost">%1$s投稿を共有しました</string>
+    <string name="onesdk_chat_voice">音声メッセージ</string>
+    <string name="onesdk_chat_record">音声メッセージを録音</string>
+    <string name="onesdk_chat_recording">録音中</string>
+    <string name="onesdk_chat_new_poll">投票を作成</string>
+    <string name="onesdk_chat_question">質問</string>
+    <string name="onesdk_chat_option">選択肢 %1$d</string>
+    <string name="onesdk_chat_add_option">選択肢を追加</string>
+    <string name="onesdk_chat_remove_option">選択肢 %1$d を削除</string>
+    <string name="onesdk_chat_multiple">複数選択を許可</string>
+    <string name="onesdk_chat_voters">%1$d人が参加</string>
+    <string name="onesdk_chat_multiple_on">複数選択できます</string>
+    <string name="onesdk_chat_poll_ended">終了した投票</string>
+    <string name="onesdk_chat_end_poll">投票を終了</string>
+    <string name="onesdk_chat_end_poll_ask">投票を終了しますか？再開はできません</string>
+    <string name="onesdk_chat_votes">%1$s、%2$d票</string>
+    <string name="onesdk_chat_find_chat">会話を検索</string>
+    <string name="onesdk_chat_chat_menu">会話メニュー</string>
+    <string name="onesdk_chat_star">一番上に固定</string>
+    <string name="onesdk_chat_unstar">固定を解除</string>
+    <string name="onesdk_chat_archive">アーカイブ</string>
+    <string name="onesdk_chat_unarchive">アーカイブを解除</string>
+    <string name="onesdk_chat_archived">アーカイブした会話</string>
+    <string name="onesdk_chat_mute_chat">通知をオフ</string>
+    <string name="onesdk_chat_unmute_chat">通知をオン</string>
+    <string name="onesdk_chat_forward">転送</string>
+    <string name="onesdk_chat_forward_to">どの会話に転送しますか？</string>
+    <string name="onesdk_chat_forwarded">転送されたメッセージ</string>
+    <string name="onesdk_chat_forward_done">%1$sに転送しました</string>
+    <string name="onesdk_chat_messages">メッセージ</string>
+    <string name="onesdk_chat_no_results">見つかりませんでした</string>
+    <string name="onesdk_chat_not_loaded">古いメッセージのため、このメッセージだけを表示します</string>
 
     <!-- 앱에만 있는 말 -->
     <string name="onesdk_chat_unread">未読%1$d件</string>
@@ -111,4 +142,13 @@
     <string name="onesdk_chat_kick_ask">%1$sさんをこのチャンネルから退出させますか?</string>
     <string name="onesdk_chat_leave">退出する</string>
     <string name="onesdk_chat_leave_ask">この会話から退出しますか?</string>
+    <string name="onesdk_chat_bad_extension">%1$sファイルは送信できません</string>
+    <string name="onesdk_chat_bad_type">この形式のファイルは送信できません</string>
+    <string name="onesdk_chat_uploading">アップロード中 %1$d%%</string>
+    <string name="onesdk_chat_play">再生</string>
+    <string name="onesdk_chat_pause">一時停止</string>
+    <string name="onesdk_chat_position">再生位置</string>
+    <string name="onesdk_chat_unplayable">この動画はここでは再生できません</string>
+    <string name="onesdk_chat_no_mic">マイクを使用できません。アプリの設定でマイクの権限を確認してください</string>
+    <string name="onesdk_chat_voice_failed">音声メッセージを再生できませんでした</string>
 </resources>

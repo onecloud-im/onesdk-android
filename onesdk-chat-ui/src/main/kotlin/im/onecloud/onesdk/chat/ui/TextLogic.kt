@@ -1,7 +1,7 @@
 package im.onecloud.onesdk.chat.ui
 
 import im.onecloud.onesdk.chat.ChatException
-import im.onecloud.onesdk.chat.ChatFile
+import im.onecloud.onesdk.chat.ChatFileLimits
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -17,6 +17,7 @@ internal val POST_EMOJI = listOf("👍", "😂", "🎉", "😮", "😢", "👏")
 private val LINK = Regex("https?://[^\\s<>\"']+[^\\s<>\"'.,:;!?)\\]}]")
 private val WEB = Regex("(?i)^https?://\\S+$")
 private val PHOTO = Regex("image/(png|jpe?g|gif|webp)")
+private val VIDEO = Regex("video/(mp4|webm|quicktime)")
 
 /** 글 속의 http(s) 주소. 다른 주소는 누를 수 없다 */
 internal fun links(text: String): List<IntRange> = LINK.findAll(text).map { it.range }.toList()
@@ -24,7 +25,36 @@ internal fun links(text: String): List<IntRange> = LINK.findAll(text).map { it.r
 /** 밖에서 온 주소를 열거나 사진으로 불러도 되는가 */
 internal fun isWebUrl(url: String?): Boolean = url != null && WEB.matches(url)
 
-internal fun isPhoto(file: ChatFile): Boolean = file.type?.let(PHOTO::matches) == true
+internal enum class FileKind { PHOTO, VIDEO, OTHER }
+
+/** 받은 파일을 글 안에서 무엇으로 보일까 */
+internal fun fileKind(type: String?): FileKind {
+    val t = type.orEmpty().lowercase(Locale.ROOT)
+    return if (PHOTO.matches(t)) FileKind.PHOTO else if (VIDEO.matches(t)) FileKind.VIDEO else FileKind.OTHER
+}
+
+/** 큰 사진을 몇 분의 1 로 줄여 읽을까. 긴 쪽이 max 를 넘지 않는 2 의 거듭제곱 */
+internal fun sampleOf(width: Int, height: Int, max: Int): Int {
+    var n = 1
+    while (maxOf(width, height) / n > max) n *= 2
+    return n
+}
+
+/**
+ * 고르는 창에 보일 형식. 비었으면 모두 보인다.
+ * 형식을 모르는 확장자가 있으면 그 파일이 가려지지 않게 확장자로는 고르지 않는다. 고른 뒤에 다시 확인한다.
+ * @param typeOf 확장자의 형식
+ */
+internal fun pickTypes(limits: ChatFileLimits, typeOf: (String) -> String?): List<String> {
+    val known = limits.extensions.mapNotNull(typeOf).distinct()
+    return if (known.isNotEmpty() && limits.extensions.all { typeOf(it) != null }) known else limits.types
+}
+
+/** 재생 시각 — 1:05, 1:02:03 */
+internal fun clockText(ms: Int): String {
+    val s = maxOf(0, ms) / 1000
+    return if (s < 3600) String.format(Locale.US, "%d:%02d", s / 60, s % 60) else String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+}
 
 /** 이모지만 세 개까지 적은 글은 크게 보인다 */
 internal fun onlyEmoji(text: String): Boolean {

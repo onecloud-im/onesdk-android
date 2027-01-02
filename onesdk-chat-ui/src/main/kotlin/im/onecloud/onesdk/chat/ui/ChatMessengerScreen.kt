@@ -40,9 +40,12 @@ public fun ChatMessengerScreen(
     val pages = rememberSaveableStateHolder()
     var id by rememberSaveable(channelId) { mutableStateOf(channelId) }
     var info by rememberSaveable(channelId) { mutableStateOf(false) }
+    /** 찾아서 누른 글. 그 자리로 가고 나면 비운다 */
+    var seq by rememberSaveable(channelId) { mutableStateOf<Long?>(null) }
     val open = { channel: ChatChannel ->
         id = channel.id
         info = false
+        seq = null
     }
     val list = {
         id = null
@@ -51,7 +54,12 @@ public fun ChatMessengerScreen(
     val now = id
     LaunchedEffect(now) { onChannelChange(now) }
     if (now == null) {
-        pages.SaveableStateProvider("list") { ChatChannelListScreen(client, open, modifier, onBack, insets) }
+        pages.SaveableStateProvider("list") {
+            ChatChannelListScreen(client, open, modifier, onBack, insets) { channel, at ->
+                open(channel)
+                seq = at
+            }
+        }
         return
     }
     BackHandler { if (info) info = false else list() }
@@ -59,7 +67,7 @@ public fun ChatMessengerScreen(
         if (info) {
             ChatChannelInfoScreen(client, channel, modifier, { info = false }, open, list, insets)
         } else {
-            pages.SaveableStateProvider(now) { ChatConversationScreen(client, channel, modifier, list, insets, { info = true }) { actions(channel) } }
+            pages.SaveableStateProvider(now) { Conversation(client, channel, modifier, list, insets, { info = true }, seq, { seq = null }) { actions(channel) } }
         }
     }
 }

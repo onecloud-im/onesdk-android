@@ -94,7 +94,14 @@ public data class ChatMe(
     val inbox: String,
     /** 활동 피드. 피드를 모르는 서버면 꺼져 있다 */
     val feeds: ChatFeedSettings = ChatFeedSettings(),
-)
+    /** 보낼 수 있는 확장자 (점 없는 소문자). 비었으면 모든 확장자를 보낼 수 있다 */
+    val fileExtensions: List<String> = emptyList(),
+    /** 늘 막는 확장자 (점 없는 소문자) */
+    val fileBlockedExtensions: List<String> = emptyList(),
+) {
+    /** 올리기 전에 [fileProblem] 으로 확인할 때 넣는 값 */
+    val fileLimits: ChatFileLimits get() = ChatFileLimits(fileMaxMb, fileTypes, fileExtensions, fileBlockedExtensions)
+}
 
 /** 글에 붙은 파일 */
 public data class ChatFile @JvmOverloads constructor(
@@ -105,6 +112,45 @@ public data class ChatFile @JvmOverloads constructor(
     val name: String = "",
     val type: String? = null,
     val size: Long? = null,
+    /** 음성 메시지의 길이 (밀리초) */
+    val durationMs: Long? = null,
+    /** 음성 메시지의 소리 크기 (0–100, 100개까지) */
+    val waveform: List<Int> = emptyList(),
+)
+
+/** 만들 투표. [ChatSendOptions.poll] 에 넣는다 */
+public data class ChatPollInput @JvmOverloads constructor(
+    val question: String,
+    /** 보기 2–12개. 같은 말을 두 번 넣을 수 없다 */
+    val options: List<String>,
+    /** 여러 개를 고를 수 있다 */
+    val multiple: Boolean = false,
+    /** 끝나는 시각 (ISO 8601). 없으면 만든 사람이 끝낼 때까지 */
+    val closesAt: String? = null,
+)
+
+public data class ChatPollOption(val text: String, val votes: Int)
+
+/** 글 속의 투표 */
+public data class ChatPoll @JvmOverloads constructor(
+    val question: String,
+    val options: List<ChatPollOption>,
+    /** 투표한 사람 수 */
+    val voters: Int = 0,
+    val multiple: Boolean = false,
+    /** 끝나는 시각 (ISO 8601) */
+    val closesAt: String? = null,
+    /** 만든 사람이나 운영자가 끝냈다. [closesAt] 이 지났는지는 따로 본다 */
+    val closed: Boolean = false,
+)
+
+/** 글 속 첫 링크의 제목 · 설명 · 그림. 콘솔에서 켠 앱에만 있다 */
+public data class ChatLinkPreview @JvmOverloads constructor(
+    val url: String,
+    val title: String,
+    val description: String? = null,
+    val image: String? = null,
+    val site: String? = null,
 )
 
 /** 글쓴이. role 은 moderator 또는 viewer */
@@ -144,6 +190,13 @@ public data class ChatMessage @JvmOverloads constructor(
     val mine: List<String> = emptyList(),
     /** 보내는 중이거나 실패했을 때만 있다 */
     val local: ChatLocal? = null,
+    /** 다른 대화에서 전달한 글 */
+    val forwarded: Boolean = false,
+    /** 투표. text 에는 질문과 보기가 글로 들어 있다 */
+    val poll: ChatPoll? = null,
+    /** 내가 고른 보기의 번호 (0부터) */
+    val voted: List<Int> = emptyList(),
+    val preview: ChatLinkPreview? = null,
 )
 
 public data class ChatLastMessage(val seq: Long, val text: String, val userId: String?, val name: String?, val at: String)
@@ -165,6 +218,10 @@ public data class ChatMembership(
     val mentioned: Boolean,
     /** 이 번호까지의 글은 나에게 보이지 않는다 */
     val fromSeq: Long,
+    /** 내 목록 맨 위에 고정했다 */
+    val starred: Boolean = false,
+    /** 내 목록에서 감췄다. 새 글이 오면 돌아온다 (알림을 끈 채널은 그대로다) */
+    val archived: Boolean = false,
 )
 
 public data class ChatChannelInfo(
@@ -226,6 +283,29 @@ public data class ChatCallEvent(
 /** nextCursor 가 null 이면 끝이다 */
 public data class ChatPage<T>(val items: List<T>, val nextCursor: String?)
 
+/** 내 대화 전체에서 찾은 글 — 채널마다 최근 것 몇 개 */
+public data class ChatSearchHit(
+    val channel: ChatChannel,
+    val messages: List<ChatMessage>,
+    /** 이 채널에 더 있다. [ChatChannel.search] 로 이어서 본다 */
+    val hasMore: Boolean,
+)
+
+/** nextCursor 가 null 이면 끝이다 */
+public data class ChatSearchResult(
+    val items: List<ChatSearchHit>,
+    val nextCursor: String?,
+    /** 글이 아주 많아 다 보지 못한 채널이 있다 */
+    val partial: Boolean,
+)
+
+/** 전달한 결과 */
+public data class ChatForwardResult(
+    val messages: List<ChatMessage>,
+    /** 보내지 못한 글의 수 */
+    val skipped: Int,
+)
+
 /** 서버가 거절했거나 닿지 못했다 */
 public class ChatException @JvmOverloads constructor(
     /** HTTP 상태. 0 이면 네트워크 오류 */
@@ -261,6 +341,8 @@ public data class ChatSendOptions @JvmOverloads constructor(
     val files: List<ChatFile> = emptyList(),
     val mentions: List<String> = emptyList(),
     val data: Map<String, Any?>? = null,
+    /** 투표를 만든다. 보내는 글 대신 질문이 본문이 된다 */
+    val poll: ChatPollInput? = null,
 )
 
 /** 새 채널 */

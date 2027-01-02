@@ -120,8 +120,8 @@ afterEvaluate {
                         }
                     }
                     scm {
-                        url.set("https://github.com/nbase-io/onesdk-android")
-                        connection.set("scm:git:https://github.com/nbase-io/onesdk-android.git")
+                        url.set("https://github.com/onecloud-im/onesdk-android")
+                        connection.set("scm:git:https://github.com/onecloud-im/onesdk-android.git")
                     }
                 }
             }

@@ -62,8 +62,8 @@ internal class FakeChatPlatform : ChatPlatform {
 
     fun advance(ms: Long) = timers.advance(ms)
 
-    fun release() {
-        hold = false
+    fun release(holding: Boolean = false) {
+        hold = holding
         val all = held.toList()
         held.clear()
         all.forEach { it() }

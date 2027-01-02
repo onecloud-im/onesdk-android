@@ -55,7 +55,7 @@ public class ChatClient internal constructor(
     public var me: ChatMe? = null
         private set
 
-    /** 내 채널 (최근 글 순서) */
+    /** 내 채널. 위에 고정한 것이 먼저이고 그다음은 최근 글 순서다. 보관한 채널은 [archivedChannels] 에 있다 */
     @Volatile
     public var channels: List<ChatChannel> = emptyList()
         private set
@@ -74,6 +74,7 @@ public class ChatClient internal constructor(
     /** 활동 피드. `me.feeds.enabled` 가 켜져 있을 때만 쓴다 */
     public val feeds: ChatFeeds = ChatFeeds(api, userId) { me }
     private val known = HashMap<String, ChatChannel>()
+    private val inboxSeq = HashMap<String, Long>()
     private val rung = HashSet<String>()
     private var inbox: RoomSocket? = null
     private var watcher: Cancelable? = null
@@ -210,7 +211,8 @@ public class ChatClient internal constructor(
         ui.postDelayed(0L) {
             queued = false
             // 시각은 모두 같은 모양의 UTC 라 글자로 견줘도 된다
-            channels = channels.sortedByDescending { it.info.lastAt ?: it.info.createdAt }
+            channels = channels.filter { it.info.my?.archived != true }
+                .sortedWith(compareByDescending<ChatChannel> { it.info.my?.starred == true }.thenByDescending { it.info.lastAt ?: it.info.createdAt })
             val list = channels
             val count = unread
             listeners.emit { it.onChannelsChanged(list) }
@@ -273,6 +275,8 @@ public class ChatClient internal constructor(
         when (d.str("reason")) {
             "message" -> {
                 val seq = d.long("seq") ?: return
+                if (seq <= (inboxSeq[id] ?: 0L) || seq < (c?.info?.seq ?: 0L)) return
+                inboxSeq[id] = seq
                 val message = d.obj("lastMessage")?.let(ChatParsing::lastMessage)
                 val mentioned = d.bool("mentioned") ?: false
                 val mine = message?.userId == userId
@@ -285,8 +289,8 @@ public class ChatClient internal constructor(
                     }
                     return
                 }
-                val info = c.info
-                val head = maxOf(info.seq, seq)
+                val info = c.info.readTo(d.long("readSeq") ?: 0L)
+                val head = seq
                 var changed = info.copy(
                     seq = head,
                     lastMessage = message ?: info.lastMessage,
@@ -298,8 +302,10 @@ public class ChatClient internal constructor(
                 c.setInfo(changed)
                 if (!mine) listeners.emit { it.onNotification(c, mentioned) }
             }
-            "joined" -> fetch(id) { r -> r.onSuccess(::put) }
+            // my: 다른 기기에서 고정 · 보관 · 알림을 바꿨다
+            "joined", "my" -> fetch(id) { r -> r.onSuccess(::put) }
             "left", "deleted" -> {
+                inboxSeq.remove(id)
                 channels = channels.filter { it.id != id }
                 changed()
             }
@@ -334,6 +340,32 @@ public class ChatClient internal constructor(
         // 내 채널에서 먼저 찾고, 없으면 공개 채널에서 찾는다
         find(open = false)
     }
+
+    /** 내 목록에서 감춘 채널. 50개씩 온다 */
+    @JvmOverloads
+    public fun archivedChannels(cursor: String? = null, callback: ChatCallback<ChatPage<ChatChannel>>): Unit = ui.post {
+        list(mapOf("archived" to true, "limit" to PAGE, "cursor" to cursor)) { r ->
+            callback.done()(r.map { ChatPage(it.items.map(::adopt), it.nextCursor) })
+        }
+    }
+
+    /**
+     * 내 대화 전체에서 글을 찾는다. 채널 하나에서만 찾으려면 [ChatChannel.search]
+     * @param q 두 글자부터
+     */
+    @JvmOverloads
+    public fun search(q: String, cursor: String? = null, callback: ChatCallback<ChatSearchResult>): Unit = ui.post {
+        api.request("GET", "/me/search", mapOf("q" to q, "cursor" to cursor), done = { r: Result<Found> ->
+            callback.done()(r.map { f -> ChatSearchResult(f.hits.map { (info, messages, more) -> ChatSearchHit(adopt(info), messages, more) }, f.next, f.partial) })
+        }) { m ->
+            Found(
+                m.objects("items").map { Triple(ChatParsing.channel(it.obj("channel").orEmpty()), it.objects("messages").map(ChatParsing::message), it.bool("hasMore") ?: false) },
+                m.str("nextCursor"), m.bool("partial") ?: false,
+            )
+        }
+    }
+
+    private class Found(val hits: List<Triple<ChatChannelInfo, List<ChatMessage>, Boolean>>, val next: String?, val partial: Boolean)
 
     /** 만든다. 같은 두 사람의 1:1 대화가 이미 있으면 그것을 돌려준다 */
     public fun createChannel(options: ChatCreateChannel, callback: ChatCallback<ChatChannel>): Unit = ui.post {

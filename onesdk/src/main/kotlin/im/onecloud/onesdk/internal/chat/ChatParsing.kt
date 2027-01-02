@@ -13,11 +13,15 @@ import im.onecloud.onesdk.chat.ChatFile
 import im.onecloud.onesdk.chat.ChatFollowStatus
 import im.onecloud.onesdk.chat.ChatFollower
 import im.onecloud.onesdk.chat.ChatLastMessage
+import im.onecloud.onesdk.chat.ChatLinkPreview
 import im.onecloud.onesdk.chat.ChatMe
 import im.onecloud.onesdk.chat.ChatMember
 import im.onecloud.onesdk.chat.ChatMembership
 import im.onecloud.onesdk.chat.ChatMessage
 import im.onecloud.onesdk.chat.ChatNotice
+import im.onecloud.onesdk.chat.ChatPoll
+import im.onecloud.onesdk.chat.ChatPollInput
+import im.onecloud.onesdk.chat.ChatPollOption
 import im.onecloud.onesdk.chat.ChatPost
 import im.onecloud.onesdk.chat.ChatPostCounts
 import im.onecloud.onesdk.chat.ChatPostGroup
@@ -45,6 +49,8 @@ internal fun JsonMap.strings(key: String): List<String> = list(key).orEmpty().ma
 
 internal fun JsonMap.longs(key: String): List<Long> = list(key).orEmpty().mapNotNull { (it as? Number)?.toLong() }
 
+internal fun JsonMap.ints(key: String): List<Int> = list(key).orEmpty().mapNotNull { (it as? Number)?.toInt() }
+
 internal object ChatParsing {
     fun user(m: JsonMap): ChatUser = ChatUser(m.str("id").orEmpty(), m.str("name").orEmpty(), m.str("avatarUrl"))
 
@@ -64,14 +70,31 @@ internal object ChatParsing {
             messageMax = m.int("messageMax") ?: 0,
             inbox = m.str("inbox").orEmpty(),
             feeds = m.obj("feeds")?.let { ChatFeedSettings(it.bool("enabled") ?: false, it.int("postMax") ?: 0, it.int("commentMax") ?: 0) } ?: ChatFeedSettings(),
+            fileExtensions = files.strings("extensions"),
+            fileBlockedExtensions = files.strings("blockedExtensions"),
         )
     }
 
     fun file(m: JsonMap): ChatFile =
-        ChatFile(m.str("key"), m.str("url"), m.str("name").orEmpty(), m.str("type"), m.long("size"))
+        ChatFile(m.str("key"), m.str("url"), m.str("name").orEmpty(), m.str("type"), m.long("size"), m.long("durationMs"), m.ints("waveform"))
 
     fun fileBody(f: ChatFile): Map<String, Any?> =
-        linkedMapOf("key" to f.key, "url" to f.url, "name" to f.name, "type" to f.type, "size" to f.size).filterValues { it != null }
+        linkedMapOf("key" to f.key, "url" to f.url, "name" to f.name, "type" to f.type, "size" to f.size, "durationMs" to f.durationMs, "waveform" to f.waveform.ifEmpty { null }).filterValues { it != null }
+
+    fun poll(m: JsonMap): ChatPoll = ChatPoll(
+        question = m.str("question").orEmpty(),
+        options = m.objects("options").map { ChatPollOption(it.str("text").orEmpty(), it.int("votes") ?: 0) },
+        voters = m.int("voters") ?: 0,
+        multiple = m.bool("multiple") ?: false,
+        closesAt = m.str("closesAt"),
+        closed = m.bool("closed") ?: false,
+    )
+
+    /** 아직 보내지 않은 투표. 아무도 투표하지 않은 모양으로 보인다 */
+    fun draft(p: ChatPollInput): ChatPoll = ChatPoll(p.question, p.options.map { ChatPollOption(it, 0) }, multiple = p.multiple, closesAt = p.closesAt)
+
+    fun pollBody(p: ChatPoll): Map<String, Any?> =
+        linkedMapOf("question" to p.question, "options" to p.options.map { it.text }, "multiple" to if (p.multiple) true else null, "closesAt" to p.closesAt).filterValues { it != null }
 
     fun reactions(m: JsonMap?): Map<String, Int> = m.orEmpty().mapNotNull { (k, v) -> (v as? Number)?.let { k to it.toInt() } }.toMap()
 
@@ -90,6 +113,9 @@ internal object ChatParsing {
         reactions = reactions(m.obj("reactions")),
         pinned = m.bool("pinned") ?: false,
         editedAt = m.str("editedAt"),
+        forwarded = m.bool("forwarded") ?: false,
+        poll = m.obj("poll")?.let(::poll),
+        preview = m.obj("preview")?.let { ChatLinkPreview(it.str("url").orEmpty(), it.str("title").orEmpty(), it.str("description"), it.str("image"), it.str("site")) },
     )
 
     fun member(m: JsonMap): ChatMember = ChatMember(
@@ -151,6 +177,8 @@ internal object ChatParsing {
                 unread = it.long("unread") ?: 0L,
                 mentioned = it.bool("mentioned") ?: false,
                 fromSeq = it.long("fromSeq") ?: 0L,
+                starred = it.bool("starred") ?: false,
+                archived = it.bool("archived") ?: false,
             )
         },
     )

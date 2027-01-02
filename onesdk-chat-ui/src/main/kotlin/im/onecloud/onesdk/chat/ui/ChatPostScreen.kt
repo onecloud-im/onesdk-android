@@ -167,7 +167,7 @@ internal fun PostPage(client: ChatClient, postId: String, feed: ChatFeed?, onBac
                 IconButton(Icons.CLOSE, stringResource(R.string.onesdk_chat_cancel)) { parent = null }
             }
         }
-        val attach = filePicker(client.me, draft, COMMENT_FILES) { f, done -> feeds.upload(f, null, done) }
+        val attach = filePicker(client.me, draft, COMMENT_FILES, upload = feeds::upload)
         Write(draft, stringResource(R.string.onesdk_chat_write_comment), stringResource(R.string.onesdk_chat_comment), client.me?.feeds?.commentMax ?: 0, Modifier.padding(scale.space2), attach) { d, done ->
             feeds.comment(postId, ChatCreateComment(d.text.trim(), to?.id, d.ready, clientId = d.id)) { _, e ->
                 host.check(e)

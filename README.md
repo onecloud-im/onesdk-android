@@ -2,7 +2,7 @@
 
 OneMessage 의 Android SDK 입니다. 앱 푸시(FCM) · 인앱 메시지 · 이벤트 수집을 한 번에 연결합니다. OneCloud 채팅 클라이언트도 들어 있습니다([11. 채팅](#11-채팅)).
 
-- 패키지: `im.onecloud.onesdk` · Maven 좌표 `im.onecloud:onesdk-android:1.0.0`
+- 패키지: `im.onecloud.onesdk` · Maven 좌표 `im.onecloud:onesdk-android:1.1.0`
 - minSdk 21 · compileSdk 36 · Kotlin / Java 모두 지원(공개 API 는 `@JvmStatic`)
 - 앱의 Kotlin 1.9 이상이면 됩니다(메타데이터 · 표준 라이브러리를 1.9 기준으로 만듦 — React Native 등 오래된 툴체인 대비)
 - 의존성: `firebase-messaging` · `androidx.core` · `androidx.lifecycle-process` · `okhttp` 4.12(채팅의 WebSocket) (Compose 불필요)
@@ -23,7 +23,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("im.onecloud:onesdk-android:1.0.0")
+    implementation("im.onecloud:onesdk-android:1.1.0")
 }
 ```
 
@@ -277,7 +277,7 @@ import im.onecloud.onesdk.chat.*
 val chat = ChatClient(context, "kim", { userId -> api.fetchChatToken(userId) })
 
 chat.addListener(object : ChatClientListener() {
-    override fun onChannelsChanged(channels: List<ChatChannel>) = showChannels(channels) // 최근 글 순서
+    override fun onChannelsChanged(channels: List<ChatChannel>) = showChannels(channels) // 고정한 채널 먼저, 그다음 최근 글 순서
     override fun onUnreadChanged(unread: ChatUnread) = showBadge(unread.messages)
 })
 chat.connect { me, error -> if (error != null) showError(error) }
@@ -300,7 +300,13 @@ chat.direct("lee") { channel, _ ->
 - 메서드는 어느 스레드에서 불러도 되고, 콜백과 리스너는 메인 스레드에서 옵니다. `channel.messages` 같은 목록은 바뀔 때마다 새로 만들므로 그대로 `StateFlow` 나 어댑터에 넘겨도 됩니다.
 - `send()` 한 글은 바로 `channel.messages` 끝에 보입니다. 실패하면 `local.state` 가 `FAILED` 로 남으니 `channel.retry(m)` 나 `channel.discard(m)` 를 부르세요. 다시 보내도 두 번 저장되지 않습니다.
 - 이전 글은 `channel.loadOlder()`, 더 있는지는 `channel.hasMore` 입니다.
-- 파일은 `channel.upload(ChatUpload.fromUri(context, uri)) { file, _ -> … }` 로 올린 뒤 `send("", ChatSendOptions(files = listOf(file)))` 로 보냅니다. 볼 주소는 `channel.fileUrl(file)` 입니다.
+- 파일은 `channel.upload(ChatUpload.fromUri(context, uri)) { file, _ -> … }` 로 올린 뒤 `send("", ChatSendOptions(files = listOf(file)))` 로 보냅니다. 볼 주소는 `channel.fileUrl(file)` 이고, 잠시 동안만 열리므로 열 때마다 부르세요.
+- 올리기 전에 `fileProblem(upload.name, upload.type, upload.size, chat.me!!.fileLimits)` 로 보낼 수 있는 파일인지 봅니다. `null` 이면 보낼 수 있고, 아니면 까닭(`TOO_LARGE` · `EXTENSION` · `TYPE`)입니다. 콘솔에서 정한 크기 · 형식 · 확장자를 서버와 같은 규칙으로 보고, 서버도 올릴 때 다시 확인합니다. 채널에서 `LIMITS_BYPASS` 권한이 있는 사람은 크기만 봅니다(`ChatFileLimits(chat.me!!.fileMaxMb)`).
+- 투표는 `channel.send("", ChatSendOptions(poll = ChatPollInput("어디로 갈까요?", listOf("바다", "산"))))` 로 만듭니다. 결과는 `message.poll`, 내가 고른 보기의 번호는 `message.voted` 입니다. `channel.vote(seq, listOf(0))` 은 보낸 목록이 내 선택의 전부이고 빈 목록이면 취소합니다. `channel.closePoll(seq)` 로 끝내면 다시 열 수 없습니다.
+- `channel.forward(listOf(seq), otherChannelId)` 는 글을 한 번에 10개까지 다른 채널로 전달합니다. 받은 쪽의 글은 `message.forwarded` 가 `true` 입니다.
+- 링크 미리 보기(`message.preview`)는 콘솔에서 켠 앱에서만 옵니다. 음성 메시지는 `durationMs`(밀리초)와 `waveform`(0–100, 100개까지)이 있는 오디오 파일입니다.
+- 내 목록에서 채널을 고정(`channel.star()`) · 보관(`channel.archive()`)할 수 있습니다. 보관한 채널은 `chat.channels` 에서 빠지고 `chat.archivedChannels { page, _ -> }` 에 있습니다. 새 글이 오면 목록으로 돌아오지만, 알림을 끈 채널은 그대로입니다.
+- `chat.search("제주") { result, _ -> }` 는 내 대화 전체에서 글을 찾습니다(두 글자부터). 채널마다 최근 글 몇 개가 오고, 다음은 `result.nextCursor` 로 받습니다. `result.partial` 이면 글이 아주 많아 다 보지 못한 채널이 있습니다.
 - 오류는 `ChatException`(`status` · `code` · `retryAfterSec`)이고, `status` 가 0 이면 네트워크 오류입니다.
 
 끊기면 스스로 다시 붙습니다. 앱이 앞으로 나오거나 네트워크가 돌아오면 기다리지 않고 바로 붙으며, 이를 위해 SDK 매니페스트가 `ACCESS_NETWORK_STATE` 권한(사용자에게 묻지 않는 권한)을 넣습니다.
@@ -336,7 +342,7 @@ chat.feeds.addListener(object : ChatFeedsListener() {
 
 ```kotlin
 dependencies {
-    implementation("im.onecloud:onesdk-android-chat-ui:1.0.0") // onesdk-android 도 함께 들어옵니다
+    implementation("im.onecloud:onesdk-android-chat-ui:1.1.0") // onesdk-android 도 함께 들어옵니다
 }
 ```
 
@@ -346,7 +352,7 @@ import im.onecloud.onesdk.chat.ui.*
 ChatTheme(
     // 강조색 하나를 주면 누른 색 · 글자색 · 옅은 바탕을 읽기 좋은 색으로 함께 맞춥니다
     colors = (if (isSystemInDarkTheme()) ChatColors.Dark else ChatColors.Light).withAccent(Color(0xFF0B7A5B)),
-    image = { url, modifier -> AsyncImage(url, null, modifier) }, // 앱이 쓰는 이미지 라이브러리. 없으면 이름 첫 글자를 보입니다
+    image = { url, modifier -> AsyncImage(url, null, modifier) }, // 앱이 쓰는 이미지 라이브러리. 없으면 사람은 이름 첫 글자로 보입니다
 ) {
     ChatMessengerScreen(chat)                     // 목록 → 대화 → 채널 정보
     ChatFeedScreen(chat)                          // 내 타임라인. 피드 하나는 feedId = "group:hiking"
@@ -356,11 +362,21 @@ ChatTheme(
 | 화면 | 하는 일 |
 | --- | --- |
 | `ChatMessengerScreen` | 아래 세 화면을 함께 담은 메신저. 기기의 뒤로 가기를 처리합니다. 연 채널의 ID 는 `onChannelChange` 로 알려 주고(목록이면 `null`), `channelId` 로 채널을 열어 줄 수 있습니다 |
-| `ChatChannelListScreen` | 내 채널 목록. `onOpen` |
-| `ChatConversationScreen` | 대화. `onBack`, 그리고 `onInfo` 를 주면 이름 칸에 정보 단추가 생깁니다 |
+| `ChatChannelListScreen` | 내 채널 목록과 찾기(채널 이름과 메시지), 보관한 대화. 길게 누르면 고정 · 알림 · 보관. `onOpen`, 찾은 글을 눌렀을 때는 `onOpenMessage`(채널, 글 번호) |
+| `ChatConversationScreen` | 대화. `onBack`, 그리고 `onInfo` 를 주면 이름 칸에 정보 단추가 생깁니다. `messageSeq` 를 주면 그 글로 가서 잠깐 표시합니다 |
 | `ChatChannelInfoScreen` | 채널 정보 — 알림 켜고 끄기, 고정한 글, 멤버(1:1 대화 · 신고 · 차단 · 내보내기), 나가기. `onBack` · `onOpen`(1:1 대화를 열 때) · `onLeft` |
 | `ChatFeedScreen` · `ChatPostScreen` · `ChatNoticesScreen` | 활동 피드, 글 하나, 내 소식 |
 
+- 파일을 고르면 보내기 전에 미리 보입니다(사진 · 영상의 첫 장면 · 확장자와 이름). 올리는 만큼 막대가 차고 하나씩 뺄 수 있습니다. 보낼 수 없는 파일은 올리지 않고 까닭을 알립니다.
+- 받은 사진은 누르면 앱 안에서 크게 보고, 영상(`video/mp4` · `video/webm` · `video/quicktime`)은 누르면 앱 안에서 소리와 함께 재생합니다. 저절로 재생하지 않으며, 기기가 재생하지 못하는 영상은 파일로 보입니다. Android 의 `VideoView` 를 쓰므로 더 넣을 의존성은 없습니다.
+- 음성 메시지는 5분까지 녹음하고(AAC, `.m4a`) 그 자리에서 듣습니다. 녹음 단추를 보이려면 **앱의** 매니페스트에 아래 권한을 적으세요. 키트는 이 권한을 스스로 넣지 않으며, 적지 않은 앱에는 단추가 없습니다. 권한은 사용자가 녹음 단추를 누를 때 묻습니다. 앱이 뒤로 가면 녹음과 재생을 멈춥니다. 콘솔의 파일 설정에서 `m4a` 나 `audio/mp4` 를 막아도 단추가 사라집니다.
+
+  ```xml
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  ```
+
+- 링크 카드와 그 그림은 `https` 주소만 씁니다. 그림은 앱이 준 `image` 로 그리고, 없으면 키트가 직접 받습니다.
 - 화면 이동을 앱의 내비게이션에 맡기려면 `ChatMessengerScreen` 대신 화면을 하나씩 넣습니다. 붙고 끊는 것, 읽음, 실시간 연결은 화면이 알아서 합니다.
 - 색은 `LocalChatColors`, 글자 크기 · 간격 · 모서리 · 글꼴은 `LocalChatScale` 로도 바꿀 수 있습니다.
 - 권한이 없는 일의 단추는 보이지 않습니다. 글은 늘 글자로만 보이고 `http(s)` 주소만 누를 수 있습니다.

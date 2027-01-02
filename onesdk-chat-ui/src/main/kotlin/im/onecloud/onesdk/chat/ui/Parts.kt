@@ -102,6 +102,12 @@ internal enum class Icons(path: String, width: Float = 1.8f) {
     BOOKMARK("M6 4h12v16l-6-4.5L6 20z"),
     BELL("M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"),
     INFO("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5.5M12 7.6v.1"),
+    PLAY("M8 5v14l11-7z"),
+    PAUSE("M9 5v14M15 5v14", 2.6f),
+    MIC("M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3M6 11.5a6 6 0 0 0 12 0M12 17.5V21"),
+    POLL("M5 20V11M12 20V4M19 20v-6", 2.4f),
+    PLUS("M12 5v14M5 12h14"),
+    CHECK("M5 12.5l4.5 4.5L19 7.5", 2.6f),
     ;
 
     val image: ImageVector by lazy { vector(path, width, null) }
@@ -168,6 +174,7 @@ internal fun Frame(modifier: Modifier, insets: WindowInsets, content: @Composabl
             }
         }
         host.ask?.let { AskDialog(it) { host.ask = null } }
+        QuietWhenGone(host)
     }
 }
 

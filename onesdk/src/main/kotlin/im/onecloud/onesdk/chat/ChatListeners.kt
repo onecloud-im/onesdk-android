@@ -2,7 +2,7 @@ package im.onecloud.onesdk.chat
 
 /** 사용자의 채팅에서 일어나는 일. 필요한 것만 구현한다. 모두 메인 스레드에서 온다 */
 public abstract class ChatClientListener {
-    /** 내 채널 목록이 바뀌었다 (최근 글 순서) */
+    /** 내 채널 목록이 바뀌었다 (위에 고정한 것 먼저, 그다음 최근 글 순서) */
     public open fun onChannelsChanged(channels: List<ChatChannel>) {}
 
     public open fun onUnreadChanged(unread: ChatUnread) {}

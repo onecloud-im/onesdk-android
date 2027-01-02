@@ -17,6 +17,8 @@ import im.onecloud.onesdk.internal.chat.asChat
 import im.onecloud.onesdk.internal.chat.done
 import im.onecloud.onesdk.internal.chat.encode
 import im.onecloud.onesdk.internal.chat.guarded
+import im.onecloud.onesdk.internal.chat.ints
+import im.onecloud.onesdk.internal.chat.keepMine
 import im.onecloud.onesdk.internal.chat.longs
 import im.onecloud.onesdk.internal.chat.mergeMessages
 import im.onecloud.onesdk.internal.chat.objects
@@ -96,6 +98,8 @@ public class ChatChannel internal constructor(
 
     /** 서버가 아는 읽은 곳 */
     private var readSent = readAt
+    private val outbox = ArrayDeque<() -> Unit>()
+    private var posting = false
     private var readTimer: Cancelable? = null
     private var typingAt = 0L
     private val typers = LinkedHashMap<String, Typer>()
@@ -260,8 +264,8 @@ public class ChatChannel internal constructor(
                     setMessages(got + messages.filter { it.seq == 0L })
                 }
                 listeners.emit { it.onOnlineChanged(this, online) }
-                // 내가 누른 반응은 실시간 글에 들어 있지 않다
-                if (got.any { it.reactions.isNotEmpty() }) {
+                // 내가 누른 반응과 투표는 실시간 글에 들어 있지 않다
+                if (got.any { it.reactions.isNotEmpty() || it.poll != null }) {
                     page(emptyMap()) { r ->
                         r.onSuccess { p ->
                             // 받는 동안 목록에서 빠진 글을 되살리지 않는다
@@ -284,7 +288,7 @@ public class ChatChannel internal constructor(
             }
             "updated" -> {
                 val by = data.objects("messages").map(ChatParsing::message).associateBy { it.seq }
-                setMessages(messages.map { m -> if (m.seq > 0) by[m.seq]?.copy(mine = m.mine) ?: m else m })
+                setMessages(messages.map { m -> if (m.seq > 0) by[m.seq]?.keepMine(m) ?: m else m })
             }
             "deleted" -> {
                 val seqs = data.longs("seqs").toSet()
@@ -389,7 +393,8 @@ public class ChatChannel internal constructor(
     private fun page(query: Map<String, Any?>, done: Done<List<ChatMessage>>) =
         req("GET", "/messages", linkedMapOf<String, Any?>("limit" to PAGE) + query, done = done) { m ->
             val mine = m.obj("mine").orEmpty()
-            m.objects("items").map(ChatParsing::message).map { it.copy(mine = mine.strings(it.seq.toString())) }
+            val votes = m.obj("votes").orEmpty()
+            m.objects("items").map(ChatParsing::message).map { it.copy(mine = mine.strings(it.seq.toString()), voted = votes.ints(it.seq.toString())) }
         }
 
     /** 이전 글을 더 불러온다. 불러오는 중에 또 불러도 요청은 하나다 */
@@ -437,11 +442,12 @@ public class ChatChannel internal constructor(
     public fun send(text: String, options: ChatSendOptions = ChatSendOptions(), callback: ChatCallback<ChatMessage>? = null): Unit = ui.post {
         val user = me()
         val id = api.clientId()
+        val poll = options.poll?.let(ChatParsing::draft)
         push(
             ChatMessage(
                 seq = 0L,
                 kind = "text",
-                text = text,
+                text = poll?.question ?: text,
                 at = now(),
                 user = ChatAuthor(user.id, user.name, if (can(ChatPermission.LIMITS_BYPASS)) "moderator" else "viewer"),
                 replyTo = options.replyTo,
@@ -449,6 +455,7 @@ public class ChatChannel internal constructor(
                 mentions = options.mentions,
                 data = options.data,
                 local = ChatLocal(id, ChatSendState.SENDING),
+                poll = poll,
             ),
             callback.done(),
         )
@@ -472,6 +479,13 @@ public class ChatChannel internal constructor(
         if (id != null) setMessages(messages.filter { it.local?.id != id })
     }
 
+    /** 앞 글을 서버가 받은 뒤에 보낸다. 함께 보내면 먼저 닿은 글이 앞 번호를 받아 순서가 바뀐다 */
+    private fun postNext() {
+        val post = outbox.removeFirstOrNull()
+        posting = post != null
+        post?.invoke()
+    }
+
     private fun push(m: ChatMessage, done: Done<ChatMessage>) {
         val id = m.local?.id.orEmpty()
         val body = LinkedHashMap<String, Any?>()
@@ -480,6 +494,7 @@ public class ChatChannel internal constructor(
         if (m.files.isNotEmpty()) body["files"] = m.files.map(ChatParsing::fileBody)
         if (m.mentions.isNotEmpty()) body["mentions"] = m.mentions
         if (m.data != null) body["data"] = m.data
+        if (m.poll != null) body["poll"] = ChatParsing.pollBody(m.poll)
         body["clientId"] = id
         setMessages(messages + m)
 
@@ -513,11 +528,17 @@ public class ChatChannel internal constructor(
                 if (next > QUEUED_WAIT_MAX_MS) return finish(Result.failure(ChatException(503, "CHAT_QUEUED", "보냈는지 아직 확인하지 못했습니다")))
                 ui.postDelayed(next) { ask(next) }
             }
+            // 받아 두기만 했어도 차례는 정해졌다
+            fun end(r: Result<ChatMessage?>) {
+                answer(r)
+                if (wait == 0L) postNext()
+            }
             post(fresh = false) { r ->
-                if ((r.exceptionOrNull() as? ChatException)?.status == 401) post(fresh = true, end = ::answer) else answer(r)
+                if ((r.exceptionOrNull() as? ChatException)?.status == 401) post(fresh = true, end = ::end) else end(r)
             }
         }
-        ask(0L)
+        outbox.addLast { ask(0L) }
+        if (!posting) postNext()
     }
 
     /** 내 글을 고친다 */
@@ -558,6 +579,39 @@ public class ChatChannel internal constructor(
         )
         setMessages(messages.map { if (it.seq == seq) next else it })
         return true
+    }
+
+    /**
+     * 투표한다. 보낸 것이 내 선택의 전부다 — 빈 목록이면 취소한다. 끝난 투표면 409 POLL_CLOSED
+     * @param options 고른 보기의 번호 (0부터)
+     */
+    @JvmOverloads
+    public fun vote(seq: Long, options: List<Int>, callback: ChatCallback<ChatPoll>? = null): Unit = ui.post {
+        req("PUT", "/messages/$seq/votes", body = mapOf("options" to options), done = { r: Result<Pair<ChatPoll, List<Int>>> ->
+            r.onSuccess { (poll, voted) -> setMessages(messages.map { if (it.seq == seq) it.copy(poll = poll, voted = voted) else it }) }
+            callback.done()(r.map { it.first })
+        }) { ChatParsing.poll(it.obj("poll").orEmpty()) to it.ints("voted") }
+    }
+
+    /** 투표를 끝낸다 (만든 사람과 글을 관리하는 사람). 다시 열 수 없다 */
+    @JvmOverloads
+    public fun closePoll(seq: Long, callback: ChatCallback<ChatMessage>? = null): Unit = ui.post {
+        req("POST", "/messages/$seq/poll/close", done = { r: Result<ChatMessage> ->
+            r.onSuccess { saved -> if (messages.any { it.seq == seq }) setMessages(mergeMessages(messages, listOf(saved))) }
+            callback.done()(r)
+        }) { ChatParsing.message(it.obj("message").orEmpty()) }
+    }
+
+    /**
+     * 이 채널의 글을 다른 채널로 전달한다
+     * @param seqs 한 번에 10개까지
+     * @param channelId 받을 채널의 ID
+     */
+    @JvmOverloads
+    public fun forward(seqs: List<Long>, channelId: String, callback: ChatCallback<ChatForwardResult>? = null): Unit = ui.post {
+        api.request("POST", "/channels/${encode(channelId)}/forwards", body = mapOf("channelId" to info.id, "seqs" to seqs), done = callback.done()) { m ->
+            ChatForwardResult(m.objects("messages").map(ChatParsing::message), m.int("skipped") ?: 0)
+        }
     }
 
     /** 고정하거나 푼다 (운영자) */
@@ -657,9 +711,19 @@ public class ChatChannel internal constructor(
 
     /** 이 채널의 알림을 끄거나 켠다 */
     @JvmOverloads
-    public fun mute(muted: Boolean, callback: ChatCallback<Unit>? = null): Unit = ui.post {
-        act("PATCH", "/members/${encode(me().id)}", mapOf("muted" to muted)) { r ->
-            r.onSuccess { info.my?.let { setInfo(info.copy(my = it.copy(muted = muted))) } }
+    public fun mute(muted: Boolean, callback: ChatCallback<Unit>? = null): Unit = setMine("muted", muted, callback) { it.copy(muted = muted) }
+
+    /** 내 목록 맨 위에 고정하거나 푼다 */
+    @JvmOverloads
+    public fun star(on: Boolean = true, callback: ChatCallback<Unit>? = null): Unit = setMine("starred", on, callback) { it.copy(starred = on) }
+
+    /** 내 목록에서 감추거나 되돌린다. 감춘 채널은 [ChatClient.archivedChannels] 에 있고 새 글이 오면 돌아온다. 알림을 끈 채널은 그대로 둔다 */
+    @JvmOverloads
+    public fun archive(on: Boolean = true, callback: ChatCallback<Unit>? = null): Unit = setMine("archived", on, callback) { it.copy(archived = on) }
+
+    private fun setMine(key: String, value: Boolean, callback: ChatCallback<Unit>?, change: (ChatMembership) -> ChatMembership) = ui.post {
+        act("PATCH", "/members/${encode(me().id)}", mapOf(key to value)) { r ->
+            r.onSuccess { info.my?.let { setInfo(info.copy(my = change(it))) } }
             callback.done()(r)
         }
     }

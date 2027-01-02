@@ -120,7 +120,7 @@ public typealias ChatImage = @Composable (url: String, modifier: Modifier) -> Un
 public val LocalChatColors: ProvidableCompositionLocal<ChatColors?> = staticCompositionLocalOf { null }
 public val LocalChatScale: ProvidableCompositionLocal<ChatScale> = staticCompositionLocalOf { ChatScale() }
 
-/** 넣지 않으면 이름 첫 글자와 파일 이름만 보인다 */
+/** 넣지 않으면 사람은 이름 첫 글자로 보이고, 붙은 사진은 키트가 직접 그린다 */
 public val LocalChatImage: ProvidableCompositionLocal<ChatImage?> = staticCompositionLocalOf { null }
 
 /**

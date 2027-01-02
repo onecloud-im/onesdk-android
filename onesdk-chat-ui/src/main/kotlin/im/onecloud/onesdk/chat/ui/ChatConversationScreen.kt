@@ -2,6 +2,7 @@ package im.onecloud.onesdk.chat.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +64,10 @@ import im.onecloud.onesdk.chat.ChatPermission
 import im.onecloud.onesdk.chat.ChatSendOptions
 import im.onecloud.onesdk.chat.ChatSendState
 import im.onecloud.onesdk.chat.ChatUser
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 internal data class ChannelView(
     val info: ChatChannelInfo,
@@ -100,6 +104,26 @@ private class Talk(val client: ChatClient, val channel: ChatChannel, val host: H
     val me: String get() = client.userId
     val translated = mutableStateMapOf<Long, String>()
 
+    /** 찾아온 글. 잠깐 바탕을 칠한다 */
+    var marked by mutableStateOf<Long?>(null)
+
+    /** 전달하려고 고른 글 */
+    var forwarding by mutableStateOf<ChatMessage?>(null)
+
+    fun forward(m: ChatMessage, to: ChatChannel) = channel.forward(listOf(m.seq), to.id) { r, e ->
+        host.toast = if (r != null && r.messages.isNotEmpty()) host.text(R.string.onesdk_chat_forward_done, to.title) else host.error(e)
+    }
+
+    /** @param changed 바뀐 글 */
+    fun endPoll(m: ChatMessage, changed: (ChatMessage) -> Unit) {
+        host.ask = Ask(host.text(R.string.onesdk_chat_end_poll_ask), host.text(R.string.onesdk_chat_end_poll)) {
+            channel.closePoll(m.seq) { saved, e ->
+                host.check(e)
+                if (saved != null) changed(saved.copy(mine = m.mine, voted = m.voted))
+            }
+        }
+    }
+
     fun translate(m: ChatMessage) {
         if (translated.remove(m.seq) != null || target == null) return
         channel.translate(listOf(m.seq), target) { r, e ->
@@ -124,6 +148,7 @@ private class Talk(val client: ChatClient, val channel: ChatChannel, val host: H
 /**
  * 대화 하나. 화면이 보이는 동안 채널을 열어 두고, 나가면 닫는다.
  * @param onInfo 넣으면 제목 옆에 정보 단추가 생긴다. [ChatChannelInfoScreen] 을 연다
+ * @param messageSeq 이 번호의 글로 가서 잠깐 표시한다 (찾은 글을 눌렀을 때 등). 아주 오래된 글이면 그 글만 따로 보인다
  * @param actions 제목 옆에 둘 단추 (통화 · 설정 등)
  */
 @Composable
@@ -134,7 +159,31 @@ public fun ChatConversationScreen(
     onBack: (() -> Unit)? = null,
     insets: WindowInsets = WindowInsets.safeDrawing,
     onInfo: (() -> Unit)? = null,
+    messageSeq: Long? = null,
     actions: @Composable RowScope.() -> Unit = {},
+) {
+    var seq by rememberSaveable(channel.id, messageSeq) { mutableStateOf(messageSeq) }
+    Conversation(client, channel, modifier, onBack, insets, onInfo, seq, { seq = null }, actions)
+}
+
+/** 찾은 글이 목록에 없을 때 이전 글을 더 받아 보는 횟수 */
+private const val REVEAL_PAGES = 10
+
+/**
+ * @param seq 찾아갈 글
+ * @param revealed 그 글로 갔다. seq 를 비운다
+ */
+@Composable
+internal fun Conversation(
+    client: ChatClient,
+    channel: ChatChannel,
+    modifier: Modifier,
+    onBack: (() -> Unit)?,
+    insets: WindowInsets,
+    onInfo: (() -> Unit)?,
+    seq: Long?,
+    revealed: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
 ) {
     Frame(modifier, insets) {
         val host = LocalHost.current
@@ -162,6 +211,24 @@ public fun ChatConversationScreen(
             }
             onDispose { channel.close() }
         }
+
+        LaunchedEffect(seq, opened) {
+            if (seq == null || !opened) return@LaunchedEffect
+            root = null
+            var pages = 0
+            while (channel.hasMore && pages++ < REVEAL_PAGES && channel.messages.none { it.seq in 1..seq }) {
+                val e = suspendCancellableCoroutine { c -> channel.loadOlder { _, e -> if (c.isActive) c.resume(e) } }
+                if (e != null) break
+            }
+            if (channel.messages.any { it.seq == seq }) {
+                talk.marked = seq
+            } else {
+                host.toast = host.text(R.string.onesdk_chat_not_loaded)
+                root = seq
+            }
+            revealed()
+        }
+        talk.forwarding?.let { m -> ForwardDialog(client, { talk.forwarding = null }) { talk.forward(m, it) } }
 
         val thread = root
         if (thread != null) {
@@ -227,7 +294,20 @@ private fun Log(talk: Talk, view: ChannelView, list: LazyListState, readTo: Long
     val newest = view.messages.last()
     var stick by remember(channel) { mutableStateOf(true) }
     LaunchedEffect(atEnd, list.isScrollInProgress) { if (list.isScrollInProgress || atEnd) stick = atEnd }
-    LaunchedEffect(keyOf(newest)) { if (stick || newest.local != null) list.scrollToItem(0) }
+    LaunchedEffect(keyOf(newest)) { if (talk.marked == null && (stick || newest.local != null)) list.scrollToItem(0) }
+    val marked = talk.marked
+    val place = if (marked == null) -1 else rows.indexOfFirst { it is ChatRow.Message && it.message.seq == marked }
+    // 받은 글이 줄에 들어온 뒤에 간다
+    LaunchedEffect(marked, place >= 0) {
+        if (marked == null) return@LaunchedEffect
+        if (place >= 0) {
+            stick = false
+            // 가운데쯤에 오게 한다
+            list.scrollToItem(place, -list.layoutInfo.viewportSize.height / 3)
+        }
+        delay(2_500)
+        talk.marked = null
+    }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(atEnd, focused, newest.seq) { if (atEnd && focused && newest.seq > 0) channel.markRead() }
 
@@ -247,7 +327,7 @@ private fun Log(talk: Talk, view: ChannelView, list: LazyListState, readTo: Long
 }
 
 @Composable
-private fun Line(talk: Talk, row: ChatRow, inThread: Boolean, draft: DraftState, openThread: (Long) -> Unit, removed: (Long) -> Unit = {}) {
+private fun Line(talk: Talk, row: ChatRow, inThread: Boolean, draft: DraftState, openThread: (Long) -> Unit, changed: (ChatMessage) -> Unit = {}, removed: (Long) -> Unit = {}) {
     when (row) {
         is ChatRow.Day -> Quiet(dates().day(row.at), Modifier.fillMaxWidth().padding(scale.space4, scale.space3).semantics { heading() }, align = TextAlign.Center)
         ChatRow.New -> Row(Modifier.fillMaxWidth().padding(scale.space4, scale.space2), Arrangement.spacedBy(scale.space2), Alignment.CenterVertically) {
@@ -256,13 +336,13 @@ private fun Line(talk: Talk, row: ChatRow, inThread: Boolean, draft: DraftState,
             HorizontalDivider(Modifier.weight(1f), 1.dp, colors.accentText)
         }
         is ChatRow.System -> Quiet(row.message.text, Modifier.fillMaxWidth().padding(scale.space4, scale.space2), align = TextAlign.Center, size = scale.textSm)
-        is ChatRow.Message -> MessageLine(talk, row, inThread, draft, openThread, removed)
+        is ChatRow.Message -> MessageLine(talk, row, inThread, draft, openThread, changed, removed)
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MessageLine(talk: Talk, row: ChatRow.Message, inThread: Boolean, draft: DraftState, openThread: (Long) -> Unit, removed: (Long) -> Unit) {
+private fun MessageLine(talk: Talk, row: ChatRow.Message, inThread: Boolean, draft: DraftState, openThread: (Long) -> Unit, changed: (ChatMessage) -> Unit, removed: (Long) -> Unit) {
     val m = row.message
     val channel = talk.channel
     val host = talk.host
@@ -273,7 +353,7 @@ private fun MessageLine(talk: Talk, row: ChatRow.Message, inThread: Boolean, dra
     val name = m.user?.name.orEmpty()
     Box {
         Row(
-            Modifier.fillMaxWidth().combinedClickable(
+            Modifier.fillMaxWidth().then(if (talk.marked == m.seq) Modifier.background(colors.accentSoft) else Modifier).combinedClickable(
                 enabled = actions.isNotEmpty() || canReact, interactionSource = null, indication = null,
                 onLongClickLabel = stringResource(R.string.onesdk_chat_message_menu), onLongClick = { menu = true }, onClick = {},
             ).padding(start = scale.space4, end = scale.space4, top = if (row.first) scale.space3 else 2.dp, bottom = 2.dp),
@@ -290,8 +370,20 @@ private fun MessageLine(talk: Talk, row: ChatRow.Message, inThread: Boolean, dra
                 }
                 val quote = m.quote
                 if (quote != null && !inThread) Quiet("${quote.name.orEmpty()}  ${quote.text.orEmpty()}".trim(), maxLines = 1, size = scale.textSm)
-                if (m.text.isNotEmpty()) Body(m.text)
+                if (m.forwarded) Quiet(stringResource(R.string.onesdk_chat_forwarded))
+                val poll = m.poll
+                if (poll != null) {
+                    PollCard(poll, m.voted, if (!canReact) null else ({ options ->
+                        channel.vote(m.seq, options) { now, e ->
+                            host.check(e)
+                            if (now != null) changed(m.copy(poll = now, voted = options))
+                        }
+                    }))
+                } else if (m.text.isNotEmpty()) {
+                    Body(m.text)
+                }
                 talk.translated[m.seq]?.let { Translated(it) }
+                m.preview?.let { LinkCard(it) }
                 for (f in m.files) FileView(f) { channel.fileUrl(f, it) }
                 if (m.reactions.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(scale.space1)) {
@@ -315,6 +407,8 @@ private fun MessageLine(talk: Talk, row: ChatRow.Message, inThread: Boolean, dra
                 MessageAction.REPLY -> MenuItem(host.text(R.string.onesdk_chat_reply)) { draft.value = draft.value.reply(m) }
                 MessageAction.THREAD -> MenuItem(host.text(R.string.onesdk_chat_thread)) { openThread(m.seq) }
                 MessageAction.TRANSLATE -> MenuItem(host.text(if (m.seq in talk.translated) R.string.onesdk_chat_original else R.string.onesdk_chat_translate)) { talk.translate(m) }
+                MessageAction.FORWARD -> MenuItem(host.text(R.string.onesdk_chat_forward)) { talk.forwarding = m }
+                MessageAction.END_POLL -> MenuItem(host.text(R.string.onesdk_chat_end_poll)) { talk.endPoll(m, changed) }
                 MessageAction.COPY -> MenuItem(host.text(R.string.onesdk_chat_copy)) { talk.copy(m.text) }
                 MessageAction.EDIT -> MenuItem(host.text(R.string.onesdk_chat_edit)) { draft.value = draft.value.edit(m) }
                 MessageAction.PIN -> MenuItem(host.text(if (m.pinned) R.string.onesdk_chat_unpin else R.string.onesdk_chat_pin)) { channel.pin(m.seq, !m.pinned) { _, e -> host.check(e) } }
@@ -343,7 +437,11 @@ private fun Bar(talk: Talk, view: ChannelView, draft: DraftState, root: Long?, e
     Line()
     val note = blockedNote(view.banned, view.info.frozen, channel::can)
     if (note != null) return Notice(stringResource(note))
-    val attach = filePicker(talk.client.me, draft) { f, done -> channel.upload(f, null, done) }
+    val attach = filePicker(talk.client.me, draft, bypass = channel.can(ChatPermission.LIMITS_BYPASS), upload = channel::upload)
+    val voice = voiceInput("${channel.id}:${root ?: ""}", talk.client.me, channel)
+    val recording = voice.recording
+    var asking by rememberSaveable { mutableStateOf(false) }
+    if (asking) PollDialog({ asking = false }) { channel.send("", ChatSendOptions(poll = it)) }
     val d = draft.value
     var busy by remember(draft) { mutableStateOf(false) }
     Column(Modifier.padding(scale.space2), Arrangement.spacedBy(scale.space2)) {
@@ -357,16 +455,33 @@ private fun Bar(talk: Talk, view: ChannelView, draft: DraftState, root: Long?, e
                 IconButton(Icons.CLOSE, stringResource(R.string.onesdk_chat_cancel)) { draft.value = d.cancel() }
             }
         }
+        if (recording != null) {
+            RecordBar(recording, voice.close) {
+                recording.send(channel, host.text(R.string.onesdk_chat_voice), root ?: d.replyTo?.seq) { e ->
+                    host.check(e)
+                    if (e == null) {
+                        voice.close()
+                        draft.value = draft.value.copy(replyTo = null)
+                    }
+                }
+            }
+            return@Column
+        }
         if (d.editing == null) DraftFiles(draft)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(scale.space1)) {
             if (attach != null && d.editing == null && channel.can(ChatPermission.FILE_SEND)) IconButton(Icons.ATTACH, stringResource(R.string.onesdk_chat_attach), onClick = attach)
+            // 좁은 화면에서도 쓰는 칸이 넓게, 쓰기 시작하면 감춘다
+            val empty = d.editing == null && d.text.isBlank() && d.files.isEmpty()
+            if (root == null && empty) IconButton(Icons.POLL, stringResource(R.string.onesdk_chat_new_poll)) { asking = true }
             val max = talk.client.me?.messageMax ?: 0
             Field(d.text, {
                 draft.value = d.copy(text = if (max > 0) it.take(max) else it)
                 if (it.isNotBlank() && d.editing == null) channel.sendTyping()
             }, stringResource(R.string.onesdk_chat_placeholder), Modifier.weight(1f), lines = 6)
             val ready = !busy && d.canSubmit(max)
-            IconButton(Icons.SEND, stringResource(if (d.editing != null) R.string.onesdk_chat_save else R.string.onesdk_chat_send), tint = colors.accentText, enabled = ready) {
+            val record = voice.start
+            if (empty && record != null) IconButton(Icons.MIC, stringResource(R.string.onesdk_chat_record), onClick = record)
+            else IconButton(Icons.SEND, stringResource(if (d.editing != null) R.string.onesdk_chat_save else R.string.onesdk_chat_send), tint = colors.accentText, enabled = ready) {
                 val editing = d.editing
                 if (editing != null) {
                     busy = true
@@ -422,7 +537,7 @@ private fun ThreadPage(talk: Talk, root: Long, view: ChannelView, back: () -> Un
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (top != null) {
                 item("root") {
-                    MessageLine(talk, ChatRow.Message("root", top, first = true, read = 0), true, draft, {}) { back() }
+                    MessageLine(talk, ChatRow.Message("root", top, first = true, read = 0), true, draft, {}, swap) { back() }
                     Spacer(Modifier.padding(scale.space1))
                     Line()
                 }
@@ -432,7 +547,7 @@ private fun ThreadPage(talk: Talk, root: Long, view: ChannelView, back: () -> Un
                     Box(Modifier.fillMaxWidth(), Alignment.Center) { Button(stringResource(R.string.onesdk_chat_more)) { load(replies.firstOrNull()?.seq) } }
                 }
             }
-            items(rows, { it.key }, { it::class }) { Line(talk, it, true, draft, {}) { seq -> gone = gone + seq } }
+            items(rows, { it.key }, { it::class }) { Line(talk, it, true, draft, {}, swap) { seq -> gone = gone + seq } }
             item("foot") {
                 if (failed != null) Notice(talk.host.error(failed)) { load(loaded?.firstOrNull()?.seq) } else if (loaded == null) Notice(stringResource(R.string.onesdk_chat_loading))
             }

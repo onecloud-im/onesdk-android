@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import im.onecloud.onesdk.chat.ChatAuthor
 import im.onecloud.onesdk.chat.ChatException
 import im.onecloud.onesdk.chat.ChatFile
+import im.onecloud.onesdk.chat.ChatFileLimits
 import im.onecloud.onesdk.chat.ChatLocal
 import im.onecloud.onesdk.chat.ChatMember
 import im.onecloud.onesdk.chat.ChatMessage
@@ -14,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.TimeZone
@@ -84,10 +86,10 @@ class ChatLogicTest {
     fun hidesActionsWithoutPermission() {
         val mine = m(1, "kim", "1T01:00")
         val other = m(2, "lee", "1T01:00")
-        assertEquals(listOf(MessageAction.COPY), actions(mine))
-        assertEquals(listOf(MessageAction.COPY, MessageAction.REPORT), actions(other))
-        assertEquals(listOf(MessageAction.REPLY, MessageAction.COPY, MessageAction.EDIT, MessageAction.REMOVE), actions(mine, ChatPermission.MESSAGE_SEND, ChatPermission.MESSAGE_EDIT, ChatPermission.MESSAGE_DELETE))
-        assertEquals(listOf(MessageAction.TRANSLATE, MessageAction.COPY, MessageAction.REPORT), actions(other, ChatPermission.MESSAGE_TRANSLATE, ChatPermission.MESSAGE_EDIT, ChatPermission.MESSAGE_DELETE))
+        assertEquals(listOf(MessageAction.FORWARD, MessageAction.COPY), actions(mine))
+        assertEquals(listOf(MessageAction.FORWARD, MessageAction.COPY, MessageAction.REPORT), actions(other))
+        assertEquals(listOf(MessageAction.REPLY, MessageAction.FORWARD, MessageAction.COPY, MessageAction.EDIT, MessageAction.REMOVE), actions(mine, ChatPermission.MESSAGE_SEND, ChatPermission.MESSAGE_EDIT, ChatPermission.MESSAGE_DELETE))
+        assertEquals(listOf(MessageAction.TRANSLATE, MessageAction.FORWARD, MessageAction.COPY, MessageAction.REPORT), actions(other, ChatPermission.MESSAGE_TRANSLATE, ChatPermission.MESSAGE_EDIT, ChatPermission.MESSAGE_DELETE))
         assertFalse(MessageAction.TRANSLATE in actions(other, ChatPermission.MESSAGE_TRANSLATE, translate = false))
         assertTrue(MessageAction.REMOVE in actions(other, ChatPermission.MESSAGE_MODERATE))
         assertFalse(MessageAction.REPLY in actions(other, ChatPermission.MESSAGE_SEND, thread = true))
@@ -137,6 +139,46 @@ class ChatLogicTest {
         assertFalse(Draft("가나다라").canSubmit(3))
         assertTrue(Draft().addFile("f", "a").uploaded("f", ChatFile("k")).canSubmit())
         assertFalse(Draft().addFile("f", "a").removeFile("f").canSubmit())
+    }
+
+    @Test
+    fun uploadProgressChangesOnlyWithThePercent() {
+        val d = Draft().addFile("f", "a.mp4", "video/mp4", 10, "content://a").addFile("g", "b")
+        val half = d.progress("f", 0.501)
+        assertEquals(listOf(50, 0), half.files.map { it.percent })
+        assertSame(half, half.progress("f", 0.509))
+        assertSame(half, half.progress("없음", 0.9))
+        assertFalse(half.removeFile("f").hasFile("f"))
+        assertTrue(half.hasFile("f"))
+    }
+
+    // ───────── 파일 ─────────
+
+    @Test
+    fun showsOnlyKnownPhotosAndVideosInline() {
+        for (t in listOf("image/png", "image/jpeg", "image/jpg", "IMAGE/GIF", "image/webp")) assertEquals(t, FileKind.PHOTO, fileKind(t))
+        for (t in listOf("video/mp4", "video/webm", "video/quicktime")) assertEquals(t, FileKind.VIDEO, fileKind(t))
+        for (t in listOf(null, "", "image/svg+xml", "video/x-msvideo", "application/pdf", "text/html")) assertEquals(FileKind.OTHER, fileKind(t))
+    }
+
+    @Test
+    fun pickerShowsWhatCanBeSent() {
+        val typeOf = mapOf("png" to "image/png", "jpg" to "image/jpeg", "jpeg" to "image/jpeg")::get
+        assertEquals(emptyList<String>(), pickTypes(ChatFileLimits(blockedExtensions = listOf("exe")), typeOf))
+        assertEquals(listOf("image/*"), pickTypes(ChatFileLimits(types = listOf("image/*")), typeOf))
+        assertEquals(listOf("image/png", "image/jpeg"), pickTypes(ChatFileLimits(extensions = listOf("png", "jpg", "jpeg")), typeOf))
+        // 형식을 모르는 확장자는 가려지면 안 된다
+        assertEquals(emptyList<String>(), pickTypes(ChatFileLimits(extensions = listOf("png", "hwp")), typeOf))
+    }
+
+    @Test
+    fun shrinksBigPhotosAndNamesPlayTimes() {
+        assertEquals(1, sampleOf(960, 400, 960))
+        assertEquals(8, sampleOf(4000, 6000, 960))
+        assertEquals(1, sampleOf(-1, -1, 960))
+        assertEquals("0:00", clockText(-1))
+        assertEquals("1:05", clockText(65_999))
+        assertEquals("1:02:03", clockText(3_723_000))
     }
 
     // ───────── 글자 · 날짜 ─────────
