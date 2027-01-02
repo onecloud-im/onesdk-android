@@ -1,5 +1,7 @@
 # OneSDK for Android
 
+한국어 · [English](README.en.md)
+
 OneMessage 의 Android SDK 입니다. 앱 푸시(FCM) · 인앱 메시지 · 이벤트 수집을 한 번에 연결합니다. OneCloud 채팅 클라이언트도 들어 있습니다([11. 채팅](#11-채팅)).
 
 - 패키지: `im.onecloud.onesdk` · Maven 좌표 `im.onecloud:onesdk-android:1.1.0`
@@ -48,7 +50,7 @@ plugins { id("com.google.gms.google-services") version "4.4.2" apply false }
 plugins { id("com.google.gms.google-services") }
 ```
 
-3. OneMessage 콘솔 > 연동 > 앱 푸시(Android)에 Firebase 서비스 계정 JSON 을 올립니다.
+3. 콘솔 **메시지 → 설정 → 채널 → Android 앱 푸시 (Firebase)** 에 Firebase 서비스 계정 JSON 을 올립니다.
 
 Firebase 설정이 없으면 SDK 는 경고 로그만 남기고 푸시 없이 이벤트 · 인앱만 동작합니다.
 
